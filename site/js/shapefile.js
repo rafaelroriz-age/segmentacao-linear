@@ -11,6 +11,8 @@ export function trechoLonLat(coords, kmIni, kmFim, k0, k1) {
   return criarReferencia(coords, kmIni, kmFim).trecho(k0, k1).map(([lat, lon]) => [lon, lat]);
 }
 
+// a propriedade sentido das feições vem de sentidoDoSre (util.js), a mesma regra do CSV e do Excel
+
 // ── .shp e .shx ──
 function caixaDe(c) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
