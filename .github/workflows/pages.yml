@@ -15,12 +15,10 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# upload e deploy em jobs separados: no mesmo job o deploy-pages pode não enxergar o artefato recém-enviado
 jobs:
-  publicar:
+  montar:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Conferir que nenhum dado local vai junto
@@ -29,5 +27,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
