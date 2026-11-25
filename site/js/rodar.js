@@ -5,9 +5,9 @@ import * as GP from './graficos_passos.js';
 import { Sensibilidade } from './sensibilidade.js';
 import * as GS from './graficos_seg.js';
 import { baixarPng } from './exportar.js';
-import { baixarShapefile, trechoLonLat, sentidoShp } from './shapefile.js';
+import { baixarShapefile, trechoLonLat } from './shapefile.js';
 import { carregarIntervalos } from './dados.js';
-import { num, km, esc, baixarCsv, criarReferencia, camadaBase, TIPOS, SITUACOES as LISTA_SITUACOES } from './util.js';
+import { num, km, esc, baixarCsv, criarReferencia, camadaBase, comSentido, sentidoDoSre, TIPOS, SITUACOES as LISTA_SITUACOES } from './util.js';
 
 const LIBS = {
   xlsx: new URL('../vendor/xlsx.full.min.js', import.meta.url).href,
@@ -542,7 +542,7 @@ export class Rodar {
     for (const t of TIPOS) {
       camadas[`segmentacao_${t}`] = Object.entries(res.porSre).flatMap(([sre, q]) => q.segmentos.filter((g) => g.tipo === t).map(({ tipo, ...g }) => ({
         coords: geo[sre] ? trechoLonLat(geo[sre].coords, q.r.km_min, q.r.km_max, g.km_inicial, g.km_final) : null,
-        props: { sre, sre_base: malha.get(sre)?.sre_base ?? sre, sentido: sentidoShp(malha.get(sre)?.sentido), ...Object.fromEntries(Object.entries(g).filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))), param_func: this.cfg.sinais.func.toUpperCase() },
+        props: { sre, sre_base: malha.get(sre)?.sre_base ?? sre, sentido: sentidoDoSre(sre), ...Object.fromEntries(Object.entries(g).filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))), param_func: this.cfg.sinais.func.toUpperCase() },
       })));
     }
     baixarShapefile('segmentacao_resultado', camadas);
@@ -554,13 +554,13 @@ export class Rodar {
     if (formato === 'csv') return baixarCsv('segmentacao_resultado.csv', segs);
     await carregarLib('xlsx');
     const wb = XLSX.utils.book_new();
-    TIPOS.forEach((t) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(segs.filter((g) => g.tipo === t).map(({ tipo, ...g }) => g)), t.toUpperCase()));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.entries(res.porSre).map(([s, q]) => ({
+    TIPOS.forEach((t) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(comSentido(segs.filter((g) => g.tipo === t).map(({ tipo, ...g }) => g))), t.toUpperCase()));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(comSentido(Object.entries(res.porSre).map(([s, q]) => ({
       sre: s, extensao_km: +(q.r.km_max - q.r.km_min).toFixed(3), n_intervalos: this.grupos[s].ini.length, penalidade_estrutural: q.beta, origem_penalidade: q.origem,
       alpha_km_funcional: res.alpha, penalidade_funcional_l2: q.r.pen_func, quebras_func_pelt: q.r.bruto.funcional, quebras_func: q.r.func_s.length,
       quebras_estrut: q.r.estrut_s.length, quebras_comb_pelt: q.r.bruto.combinada, quebras_comb: q.r.comb_s.length,
       cotovelo_k: q.cotovelo?.[0] ?? null, cotovelo_penalidade: q.cotovelo?.[1] ?? null, ...q.r.aud,
-    }))), 'CENARIOS_SRE');
+    })))), 'CENARIOS_SRE');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
       ...Object.entries(res.p).map(([k, v]) => ({ parametro: k, valor: String(v) })),
       { parametro: 'modo da penalidade estrutural', valor: this.cfg.modoBeta }, { parametro: 'penalidade estrutural base', valor: res.betaBase },

@@ -1,6 +1,6 @@
 // Saídas padrão do modelo (as mesmas do notebook v8): planilha Excel com as abas FUNCIONAL, ESTRUTURAL,
 // COMBINADA, AUDITORIA, CENARIOS_SRE e PARAMETROS, e os gráficos em PNG.
-import { baixarCsv } from './util.js';
+import { baixarCsv, comSentido } from './util.js';
 
 const XLSX_URL = new URL('../vendor/xlsx.full.min.js', import.meta.url).href;
 let carga = null;
@@ -17,8 +17,9 @@ export function carregarXlsx() {
 export async function baixarExcel(arquivo, abas) {
   await carregarXlsx();
   const wb = XLSX.utils.book_new();
-  for (const [nome, linhas] of Object.entries(abas)) {
-    if (!linhas || !linhas.length) continue;
+  for (const [nome, dados] of Object.entries(abas)) {
+    if (!dados || !dados.length) continue;
+    const linhas = comSentido(dados);
     const ws = XLSX.utils.json_to_sheet(linhas);
     ws['!cols'] = Object.keys(linhas[0]).map((k) => ({ wch: Math.min(28, Math.max(10, k.length + 2)) }));
     XLSX.utils.book_append_sheet(wb, ws, nome.slice(0, 31));

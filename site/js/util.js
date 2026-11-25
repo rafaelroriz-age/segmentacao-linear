@@ -154,8 +154,21 @@ export function residuosPadronizados(intervalos, segmentos) {
   return z;
 }
 
-export function baixarCsv(nome, linhas) {
-  if (!linhas.length) return;
+// ── sentido nas exportações: vem do sufixo do código da série (SRE + C/D nas pistas duplicadas) ──
+export const sentidoDoSre = (sre) => {
+  const fim = String(sre ?? '').trim().slice(-1).toUpperCase();
+  return fim === 'C' ? 'CRESCENTE' : fim === 'D' ? 'DECRESCENTE' : 'CRESCENTE/DECRESCENTE';
+};
+/** insere a coluna sentido logo depois de sre (linhas sem sre ficam como estão) */
+export const comSentido = (linhas) => linhas.map((l) => {
+  if (!('sre' in l)) return l;
+  const { sre, sentido, ...resto } = l;
+  return { sre, sentido: sentidoDoSre(sre), ...resto };
+});
+
+export function baixarCsv(nome, dados) {
+  if (!dados.length) return;
+  const linhas = comSentido(dados);
   const cols = Object.keys(linhas[0]);
   const cel = (v) => {
     if (v === null || v === undefined) return '';

@@ -732,7 +732,8 @@ const SUFIXO_PISTA = { CRESCENTE: 'C', DECRESCENTE: 'D' };
  *  'CRESCENTE/DECRESCENTE' ou vazio) = o próprio SRE; duplicada = SRE + 'C' (crescente) ou 'D' (decrescente). */
 export function chaveSre(sre, sentido) {
   const s = String(sre ?? '').trim();
-  return s ? s + (SUFIXO_PISTA[String(sentido ?? '').trim().toUpperCase()] || '') : '';
+  const suf = SUFIXO_PISTA[String(sentido ?? '').trim().toUpperCase()] || '';
+  return !s || (suf && s.toUpperCase().endsWith(suf)) ? s : s + suf;
 }
 
 /** linhas: [{sre, sentido?, sre_segmento?, km_inicial, km_final, igg, iri_medio, d0}] → { sre: a } */
