@@ -32,7 +32,7 @@ for (const arq of fs.readdirSync(path.join(LOCAL, 'sre'))) {
   const a = M.arraysDoBanco(pac.intervalos);
   const cam = M.temD0(a) ? M.caminhoSre(a, betaMin) : null;
   for (const c of pac.cenarios) {
-    const r = M.segmentarSre(a, { alphaFunc: alpha, beta: c.beta_estrut ?? 0, cam, auditar: c.fator === 1 });
+    const r = M.segmentarSre(a, { alphaFunc: alpha, beta: c.beta_estrut ?? 0, cam, auditar: c.fator === 1, cfg: M.CFG_BANCO });
     const meu = { funcional: r.func_km, estrutural: r.estrut_km, combinada: r.comb_km };
     for (const t of Object.keys(meu)) {
       const esperado = pac.sens_fator.find((s) => s.fator === c.fator && s.tipo === t).quebras_km;
