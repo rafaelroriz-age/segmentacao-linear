@@ -412,7 +412,8 @@ $('btn-csv').addEventListener('click', () => {
 // ── dados de 200 m ───────────────────────────────────────────────────────────
 function linhasDados(pac) {
   return pac.intervalos.map((iv, i) => ({ sre: pac.sre.sre, intervalo: i + 1, km_inicial: iv.km_inicial, km_final: iv.km_final, d0: iv.d0, d0_medido: iv.d0_obs,
-    igg: iv.igg, igg_medido: iv.igg_obs, iri: iv.iri, iri_medido: iv.iri_obs, aca: iv.aca }));
+    igg: iv.igg, igg_medido: iv.igg_obs, iri: iv.iri, iri_medido: iv.iri_obs, aca: iv.aca,
+    ciclo_iri: iv.ciclo_iri ?? null, ciclo_igg: iv.ciclo_igg ?? null, ciclo_d0: iv.ciclo_d0 ?? null }));
 }
 
 function desenharDados(pac) {

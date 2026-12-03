@@ -33,6 +33,9 @@ const COLUNAS = [
   ['iri_medio', 'IRI', false, ['iri_medio', 'iri', 'irimedio']],
   ['sentido', 'sentido / pista (opcional)', false, ['sentido', 'pista', 'sentido_pista']],
   ['sre_segmento', 'nº do intervalo (opcional)', false, ['sre_segmento', 'segmento_200', 'intervalo']],
+  ['ciclo_iri', 'ciclo do IRI (opcional)', false, ['ciclo_iri', 'ciclo_nome_iri']],
+  ['ciclo_igg', 'ciclo do IGG (opcional)', false, ['ciclo_igg', 'ciclo_nome_igg']],
+  ['ciclo_d0', 'ciclo da deflexão (opcional)', false, ['ciclo_d0', 'ciclo_deflexao', 'ciclo_nome_deflexao']],
   ['seg_usuario', 'sua segmentação (opcional)', false, ['seg_usuario', 'segmento_homogeneo', 'seg_id', 'segmento']],
 ];
 
@@ -182,6 +185,7 @@ export class Rodar {
       sel.forEach((s) => (r.intervalos[s] || []).forEach((iv, i) => linhas.push({
         sre: s, sre_segmento: i + 1, km_inicial: iv.km_inicial, km_final: iv.km_final,
         d0: iv.d0, igg: iv.igg, iri_medio: iv.iri, aca: iv.aca, d0_medido: iv.d0_obs, igg_medido: iv.igg_obs, iri_medido: iv.iri_obs,
+        ciclo_iri: iv.ciclo_iri ?? null, ciclo_igg: iv.ciclo_igg ?? null, ciclo_d0: iv.ciclo_d0 ?? null,
       })));
       if (baixar) {
         baixarCsv(`dataset_original_${sel.length}_sres.csv`, linhas);

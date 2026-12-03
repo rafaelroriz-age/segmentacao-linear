@@ -48,6 +48,7 @@ const DICIONARIO = [
   ['iri_medio', 'número (m/km)', 'IRI médio do intervalo', 'entrada'],
   ['d0_medido / igg_medido / iri_medido', 'sim / não', '“não” = valor interpolado', 'dados de 200 m'],
   ['aca', 'número', 'Diferença acumulada de d0 (CDA)', 'dados de 200 m'],
+  ['ciclo_iri / ciclo_igg / ciclo_d0', 'texto', 'Ciclo de levantamento do IRI, do IGG e da deflexão (ex.: “DPL - Ciclo 3”). No segmento, os ciclos distintos dos intervalos que o compõem, separados por “ / ”; vazio se não houve medição', 'entrada (opcional) e saída'],
   ['seg_usuario', 'texto', 'Rótulo da sua própria segmentação (opcional), para comparar com o modelo', 'entrada'],
   ['tipo', 'texto', 'funcional, estrutural ou combinada (= funcional + estrutural)', 'saída'],
   ['seg_id', 'inteiro', 'Número do segmento dentro do SRE', 'saída'],
