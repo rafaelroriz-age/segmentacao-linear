@@ -471,6 +471,13 @@ const ciclosDe = (a, lo, hi) => ({
   ciclo_d0: a.ciclo_d0 ? juntarCiclos(a.ciclo_d0.slice(lo, hi)) : null,
 });
 
+/** média dos valores medidos (finitos) de um trecho, sem interpolar; null se o dado não existe ou nenhum intervalo foi medido */
+const mediaMedidos = (arr, lo, hi) => {
+  if (!arr) return null;
+  const v = arr.slice(lo, hi).filter(Number.isFinite);
+  return v.length ? E.media(v) : null;
+};
+
 function atributos(a, lo, hi, kmA, kmB, p) {
   const fat = (k) => a[k].slice(lo, hi);
   const d0 = fat('d0'), igg = fat('igg'), iri = fat('iri');
@@ -487,6 +494,7 @@ function atributos(a, lo, hi, kmA, kmB, p) {
     iri_medio: arred(irim, 2), iri_desvio: arred(irisd, 2), iri_cv: arred(iricv, 3),
     coerente: cvs.length > 0 && Math.max(...cvs) <= p.CV_LIMITE,
     ...ciclosDe(a, lo, hi),
+    atr_medio: arred(mediaMedidos(a.atr, lo, hi), 3), fc2_medio: arred(mediaMedidos(a.fc_2, lo, hi), 4), fc3_medio: arred(mediaMedidos(a.fc_3, lo, hi), 4),
   };
 }
 
@@ -764,9 +772,10 @@ export function prepararDataset(linhas) {
     if (!sre) continue;
     const ki = num(l.km_inicial), kf = num(l.km_final);
     const chave = temSeg ? `${sre}\u0000${l.sre_segmento}` : `${sre}\u0000${ki}\u0000${kf}`;
-    if (!grupos.has(chave)) grupos.set(chave, { sre, ki: [], kf: [], igg: [], iri: [], d0: [], raio: [], ciclo_iri: [], ciclo_igg: [], ciclo_d0: [] });
+    if (!grupos.has(chave)) grupos.set(chave, { sre, ki: [], kf: [], igg: [], iri: [], d0: [], raio: [], ciclo_iri: [], ciclo_igg: [], ciclo_d0: [], atr: [], fc_2: [], fc_3: [] });
     const g = grupos.get(chave);
     g.ciclo_iri.push(l.ciclo_iri); g.ciclo_igg.push(l.ciclo_igg); g.ciclo_d0.push(l.ciclo_d0);
+    g.atr.push(num(l.atr)); g.fc_2.push(num(l.fc_2)); g.fc_3.push(num(l.fc_3));
     g.ki.push(ki); g.kf.push(kf); g.igg.push(num(l.igg)); g.iri.push(num(l.iri_medio ?? l.iri)); g.d0.push(num(l.d0));
     // raio: coluna própria se existir; senão R = 6250 / (2 (D0 − D20)) quando D0 > D20
     const r = num(l.raio), d20 = num(l.d20), d0 = num(l.d0);
@@ -778,7 +787,8 @@ export function prepararDataset(linhas) {
     const ki = g.ki.filter(Number.isFinite), kf = g.kf.filter(Number.isFinite);
     if (!ki.length || !kf.length) continue;
     const r = { ini: Math.min(...ki), fim: Math.max(...kf), igg: mediaFin(g.igg), iri: mediaFin(g.iri), d0: mediaFin(g.d0), raio: mediaFin(g.raio),
-      ciclo_iri: juntarCiclos(g.ciclo_iri), ciclo_igg: juntarCiclos(g.ciclo_igg), ciclo_d0: juntarCiclos(g.ciclo_d0) };
+      ciclo_iri: juntarCiclos(g.ciclo_iri), ciclo_igg: juntarCiclos(g.ciclo_igg), ciclo_d0: juntarCiclos(g.ciclo_d0),
+      atr: mediaFin(g.atr), fc_2: mediaFin(g.fc_2), fc_3: mediaFin(g.fc_3) };
     if (!porSre.has(g.sre)) porSre.set(g.sre, []);
     porSre.get(g.sre).push(r);
   }
@@ -789,6 +799,7 @@ export function prepararDataset(linhas) {
       igg_obs: rs.map((r) => Number.isFinite(r.igg)), iri_obs: rs.map((r) => Number.isFinite(r.iri)), raio_obs: rs.map((r) => Number.isFinite(r.raio)) };
     for (const c of ['igg', 'iri', 'd0', 'raio']) a[c] = interpolar(rs.map((r) => r[c]));
     for (const c of ['ciclo_iri', 'ciclo_igg', 'ciclo_d0']) a[c] = rs.map((r) => r[c]);
+    for (const c of ['atr', 'fc_2', 'fc_3']) a[c] = rs.map((r) => r[c]);   // só o medido (NaN = sem medição), sem interpolar
     a.centro = a.ini.map((v, i) => 0.5 * (v + a.fim[i]));
     const m = a.d0.every(Number.isFinite) ? E.media(a.d0) : NaN;
     let acc = 0;
@@ -815,9 +826,10 @@ function interpolar(v) {
 
 /** arrays do modelo a partir dos intervalos de um SRE do banco (dados_sre) */
 export function arraysDoBanco(intervalos) {
-  const a = { ini: [], fim: [], d0: [], igg: [], iri: [], aca: [], raio: [], d0_obs: [], igg_obs: [], iri_obs: [], raio_obs: [], ciclo_iri: [], ciclo_igg: [], ciclo_d0: [] };
+  const a = { ini: [], fim: [], d0: [], igg: [], iri: [], aca: [], raio: [], d0_obs: [], igg_obs: [], iri_obs: [], raio_obs: [], ciclo_iri: [], ciclo_igg: [], ciclo_d0: [], atr: [], fc_2: [], fc_3: [] };
   for (const i of intervalos) {
     a.ciclo_iri.push(i.ciclo_iri ?? null); a.ciclo_igg.push(i.ciclo_igg ?? null); a.ciclo_d0.push(i.ciclo_d0 ?? null);
+    a.atr.push(i.atr ?? NaN); a.fc_2.push(i.fc_2 ?? NaN); a.fc_3.push(i.fc_3 ?? NaN);
     a.ini.push(i.km_inicial); a.fim.push(i.km_final);
     a.d0.push(i.d0 ?? NaN); a.igg.push(i.igg ?? NaN); a.iri.push(i.iri ?? NaN); a.aca.push(i.aca ?? NaN); a.raio.push(i.raio ?? NaN);
     a.d0_obs.push(!!i.d0_obs); a.igg_obs.push(!!i.igg_obs); a.iri_obs.push(!!i.iri_obs); a.raio_obs.push(!!i.raio_obs);

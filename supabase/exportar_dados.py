@@ -171,6 +171,8 @@ def reconciliar_uniao(func_km, sub_km_raw, km_min, km_max, min_comp_km=None, buf
 # Ciclo de levantamento de cada dado (colunas ciclo_nome_* da entrada) -> colunas do banco e das saidas
 CICLOS_ENTRADA = {'ciclo_nome_iri': 'ciclo_iri', 'ciclo_nome_igg': 'ciclo_igg', 'ciclo_nome_deflexao': 'ciclo_d0'}
 SEP_CICLO = ' / '
+# ATR (mm), FC-2 e FC-3 (fracao da area, 0 a 1): entrada -> coluna do intervalo; media do segmento = so intervalos medidos
+MEDIDAS_ENTRADA = {'atr': 'atr_medio', 'fc_2': 'fc2_medio', 'fc_3': 'fc3_medio'}
 
 
 def juntar_ciclos(valores):
@@ -184,10 +186,12 @@ def juntar_ciclos(valores):
 
 
 def ciclos_dos_segmentos(segmento, intervalo):
-    """Ciclos de IRI, IGG e deflexao de cada segmento = ciclos distintos dos intervalos de 200 m dentro dele."""
+    """Ciclos de IRI, IGG e deflexao de cada segmento = ciclos distintos dos intervalos de 200 m dentro dele,
+    mais as medias de ATR, FC-2 e FC-3 dos intervalos medidos dentro dele."""
     segmento = segmento.copy()
     por = {s: g for s, g in intervalo.groupby('sre', sort=False)}
     novos = {c: [None] * len(segmento) for c in CICLOS_ENTRADA.values()}
+    medias = {c: [None] * len(segmento) for c in MEDIDAS_ENTRADA.values()}
     for pos, (s, k0, k1) in enumerate(zip(segmento['sre'], segmento['km_inicial'], segmento['km_final'])):
         g = por.get(s)
         if g is None:
@@ -195,7 +199,11 @@ def ciclos_dos_segmentos(segmento, intervalo):
         m = ((g['km_inicial'] >= k0 - 5e-4) & (g['km_inicial'] < k1 - 5e-4)).to_numpy()
         for c in novos:
             novos[c][pos] = juntar_ciclos(g[c].to_numpy()[m])
-    for c, v in novos.items():
+        for c, dest in MEDIDAS_ENTRADA.items():   # media so dos intervalos medidos (NaN fica de fora); sem nenhum -> nulo
+            v = g[c].to_numpy(dtype=float)[m]
+            v = v[np.isfinite(v)]
+            medias[dest][pos] = round(float(v.mean()), 4) if len(v) else None
+    for c, v in {**novos, **medias}.items():
         segmento[c] = v
     return segmento
 
@@ -343,12 +351,16 @@ def montar_tabelas(ns):
     FATORES, PLOTS, I_REF = ns['FATORES'], ns['PLOTS'], ns['I_REF']
 
     # intervalos de 200 m (sinais usados pelo modelo; *_obs = medido antes da interpolacao)
-    bruto = pd.read_excel(ns['INPUT_FILE'], usecols=lambda c: c in ('sre', 'sre_segmento', 'sentido', 'igg', 'iri_medio', 'd0', 'd20', *CICLOS_ENTRADA))
+    bruto = pd.read_excel(ns['INPUT_FILE'], usecols=lambda c: c in ('sre', 'sre_segmento', 'sentido', 'igg', 'iri_medio', 'd0', 'd20', *CICLOS_ENTRADA, *MEDIDAS_ENTRADA))
     bruto['sre'] = ns['chave_pista'](bruto)   # mesma chave da leitura do notebook (pistas da duplicada separadas)
-    for c in ('d0', 'd20'):
-        bruto[c] = pd.to_numeric(bruto[c], errors='coerce')
+    for c in ('d0', 'd20', *MEDIDAS_ENTRADA):
+        if c in bruto.columns:
+            bruto[c] = pd.to_numeric(bruto[c], errors='coerce')
     ag = dict(igg_obs=('igg', lambda s: s.notna().any()), iri_obs=('iri_medio', lambda s: s.notna().any()),
               d0_bruto=('d0', 'mean'), d20=('d20', 'mean'))
+    for c in MEDIDAS_ENTRADA:   # media do intervalo de 200 m das linhas medidas (NaN fica de fora)
+        if c in bruto.columns:
+            ag[c] = (c, 'mean')
     for ent, dest in CICLOS_ENTRADA.items():   # ciclo de cada dado (so onde foi medido): ciclos distintos do intervalo, "A / B"
         if ent in bruto.columns:
             ag[dest] = (ent, juntar_ciclos)
@@ -356,6 +368,9 @@ def montar_tabelas(ns):
     for dest in CICLOS_ENTRADA.values():
         if dest not in obs.columns:
             obs[dest] = None
+    for dest in MEDIDAS_ENTRADA:
+        if dest not in obs.columns:
+            obs[dest] = np.nan
     itv = df.merge(obs, on=['sre', 'sre_segmento'], how='left', validate='1:1')
     itv['ordem'] = itv.groupby('sre').cumcount()
     # raio de curvatura (DNER-ME 024): R = 6250 / (2 (D0 - D20)), em m, so onde D0 e D20 foram medidos e D0 > D20;
@@ -366,10 +381,10 @@ def montar_tabelas(ns):
     for c in ('raio', 'd20'):
         itv[c] = itv.groupby('sre')[c].transform(lambda s: s.interpolate(limit_direction='both').fillna(s.median()))
     intervalo = itv[['sre', 'ordem', 'km_inicial', 'km_final', 'd0', 'igg', 'iri', 'aca', 'd20', 'raio',
-                     'd0_obs', 'igg_obs', 'iri_obs', 'raio_obs', *CICLOS_ENTRADA.values()]].copy()
+                     'd0_obs', 'igg_obs', 'iri_obs', 'raio_obs', *CICLOS_ENTRADA.values(), *MEDIDAS_ENTRADA]].copy()
     for c in ('igg_obs', 'iri_obs', 'raio_obs'):
         intervalo[c] = intervalo[c].fillna(False).astype(bool)
-    for c, n in (('km_inicial', 3), ('km_final', 3), ('d0', 2), ('igg', 2), ('iri', 3), ('aca', 2), ('d20', 2), ('raio', 1)):
+    for c, n in (('km_inicial', 3), ('km_final', 3), ('d0', 2), ('igg', 2), ('iri', 3), ('aca', 2), ('d20', 2), ('raio', 1), ('atr', 3), ('fc_2', 4), ('fc_3', 4)):
         intervalo[c] = intervalo[c].round(n)
 
     # segmentos, cenarios e auditoria por fator (fator 1 = v8)
@@ -583,7 +598,7 @@ def gravar_site(tabs, meta):
         # mesmo formato de segmentos_rede_completo(p_tipo): todas as estatisticas, para o download da malha
         campos = ['sre', 'seg_id', 'km_inicial', 'km_final', 'comprimento_km', 'n_intervalos', 'd0_medio', 'd0_desvio', 'd0_erro_padrao', 'd0_cv',
                   'd0_frac_medido', 'igg_medio', 'igg_desvio', 'igg_cv', 'iri_medio', 'iri_desvio', 'iri_cv', 'coerente',
-                  'ciclo_iri', 'ciclo_igg', 'ciclo_d0']
+                  'ciclo_iri', 'ciclo_igg', 'ciclo_d0', 'atr_medio', 'fc2_medio', 'fc3_medio']
         completo = [limpar([getattr(r, c) for c in campos]) for r in t.itertuples()]
         with open(os.path.join(SAIDA_SITE, f'segmentos_completo_{tipo}.json'), 'w', encoding='utf-8') as f:
             json.dump(completo, f, ensure_ascii=False, separators=(',', ':'))

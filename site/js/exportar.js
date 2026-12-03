@@ -103,7 +103,8 @@ export function linhasSegmentosRede(segs, porSre, tipo) {
       d0_medio: lim(g.d0_medio), d0_desvio: lim(g.d0_desvio), d0_erro_padrao: lim(g.d0_erro_padrao), d0_cv: lim(g.d0_cv), d0_frac_medido: lim(g.d0_frac_medido),
       igg_medio: lim(g.igg_medio), igg_desvio: lim(g.igg_desvio), igg_cv: lim(g.igg_cv),
       iri_medio: lim(g.iri_medio), iri_desvio: lim(g.iri_desvio), iri_cv: lim(g.iri_cv), coerente: lim(g.coerente),
-      ciclo_iri: lim(g.ciclo_iri), ciclo_igg: lim(g.ciclo_igg), ciclo_d0: lim(g.ciclo_d0) };
+      ciclo_iri: lim(g.ciclo_iri), ciclo_igg: lim(g.ciclo_igg), ciclo_d0: lim(g.ciclo_d0),
+      atr_medio: lim(g.atr_medio), fc2_medio: lim(g.fc2_medio), fc3_medio: lim(g.fc3_medio) };
   });
 }
 

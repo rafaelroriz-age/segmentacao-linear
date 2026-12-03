@@ -61,8 +61,23 @@ def diagnosticar(c):
     print(f"host {c['host']}:{c['port']} alcancavel, usuario {c['user']!r}")
 
 
+def ler_env():
+    """Le SUPABASE_DB_URL de um arquivo .env (na raiz do repositorio ou em supabase/), se existir.
+    Os .env ja estao no .gitignore: a senha do banco nunca vai para o git."""
+    for pasta in (os.path.dirname(AQUI), AQUI):
+        arq = os.path.join(pasta, '.env')
+        if not os.path.isfile(arq):
+            continue
+        for linha in open(arq, encoding='utf-8'):
+            linha = linha.strip()
+            if linha and not linha.startswith('#') and '=' in linha:
+                k, v = linha.split('=', 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
 def main():
-    # Tenta ler da variável de ambiente primeiro, depois de um argumento
+    # Ordem: variavel de ambiente, arquivo .env, argumento
+    ler_env()
     url = os.environ.get('SUPABASE_DB_URL')
     if not url and len(sys.argv) > 1:
         url = sys.argv[1]

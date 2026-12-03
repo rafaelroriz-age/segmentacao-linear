@@ -58,7 +58,7 @@ export function carregarSegmentosRede(tipo) {
 
 // segmentos da malha com todas as estatísticas da planilha do SRE (só para download)
 const CAMPOS_COMPLETO = ['sre', 'seg_id', 'km_inicial', 'km_final', 'comprimento_km', 'n_intervalos', 'd0_medio', 'd0_desvio', 'd0_erro_padrao', 'd0_cv', 'd0_frac_medido',
-  'igg_medio', 'igg_desvio', 'igg_cv', 'iri_medio', 'iri_desvio', 'iri_cv', 'coerente', 'ciclo_iri', 'ciclo_igg', 'ciclo_d0'];
+  'igg_medio', 'igg_desvio', 'igg_cv', 'iri_medio', 'iri_desvio', 'iri_cv', 'coerente', 'ciclo_iri', 'ciclo_igg', 'ciclo_d0', 'atr_medio', 'fc2_medio', 'fc3_medio'];
 const cacheSegCompleto = new Map();
 export function carregarSegmentosRedeCompleto(tipo) {
   if (!cacheSegCompleto.has(tipo)) {
@@ -85,8 +85,8 @@ export async function carregarIntervalos(sres, geom = false) {
     const parte = sres.slice(i, i + 300);
     const r = await rpc('intervalos_sres', { p_sres: parte, p_geom: geom });
     parte.forEach((s) => { out.intervalos[s] = []; });
-    for (const [sre, km_inicial, km_final, d0, igg, iri, aca, d0_obs, igg_obs, iri_obs, raio, raio_obs, ciclo_iri, ciclo_igg, ciclo_d0] of r.intervalos) {
-      out.intervalos[sre].push({ km_inicial, km_final, d0, igg, iri, aca, d0_obs, igg_obs, iri_obs, raio, raio_obs: !!raio_obs, ciclo_iri, ciclo_igg, ciclo_d0 });
+    for (const [sre, km_inicial, km_final, d0, igg, iri, aca, d0_obs, igg_obs, iri_obs, raio, raio_obs, ciclo_iri, ciclo_igg, ciclo_d0, atr, fc_2, fc_3] of r.intervalos) {
+      out.intervalos[sre].push({ km_inicial, km_final, d0, igg, iri, aca, d0_obs, igg_obs, iri_obs, raio, raio_obs: !!raio_obs, ciclo_iri, ciclo_igg, ciclo_d0, atr, fc_2, fc_3 });
     }
     Object.assign(out.geom, r.geom || {});
   }

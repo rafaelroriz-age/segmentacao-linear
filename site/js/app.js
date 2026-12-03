@@ -377,7 +377,7 @@ function montarSelFatorTabela() {
 const COLS_SEG = [
   ['seg_id', 'Seg.', 0], ['km_inicial', 'km inicial', 3], ['km_final', 'km final', 3], ['comprimento_km', 'Comprimento (km)', 3], ['n_intervalos', 'Intervalos', 0],
   ['d0_medio', 'd0 médio', 2], ['d0_desvio', 'd0 desvio', 2], ['d0_erro_padrao', 'd0 erro padrão', 2], ['d0_cv', 'd0 CV', 3], ['d0_frac_medido', 'd0 medido', 3],
-  ['igg_medio', 'IGG médio', 2], ['igg_desvio', 'IGG desvio', 2], ['igg_cv', 'IGG CV', 3], ['iri_medio', 'IRI médio', 2], ['iri_desvio', 'IRI desvio', 2], ['iri_cv', 'IRI CV', 3], ['coerente', 'Coerente', -1],
+  ['igg_medio', 'IGG médio', 2], ['igg_desvio', 'IGG desvio', 2], ['igg_cv', 'IGG CV', 3], ['iri_medio', 'IRI médio', 2], ['iri_desvio', 'IRI desvio', 2], ['iri_cv', 'IRI CV', 3], ['atr_medio', 'ATR médio', 2], ['fc2_medio', 'FC-2 médio', 3], ['fc3_medio', 'FC-3 médio', 3], ['coerente', 'Coerente', -1],
 ];
 
 function linhasTabela(pac) {
@@ -413,7 +413,8 @@ $('btn-csv').addEventListener('click', () => {
 function linhasDados(pac) {
   return pac.intervalos.map((iv, i) => ({ sre: pac.sre.sre, intervalo: i + 1, km_inicial: iv.km_inicial, km_final: iv.km_final, d0: iv.d0, d0_medido: iv.d0_obs,
     igg: iv.igg, igg_medido: iv.igg_obs, iri: iv.iri, iri_medido: iv.iri_obs, aca: iv.aca,
-    ciclo_iri: iv.ciclo_iri ?? null, ciclo_igg: iv.ciclo_igg ?? null, ciclo_d0: iv.ciclo_d0 ?? null }));
+    ciclo_iri: iv.ciclo_iri ?? null, ciclo_igg: iv.ciclo_igg ?? null, ciclo_d0: iv.ciclo_d0 ?? null,
+    atr: iv.atr ?? null, fc_2: iv.fc_2 ?? null, fc_3: iv.fc_3 ?? null }));
 }
 
 function desenharDados(pac) {

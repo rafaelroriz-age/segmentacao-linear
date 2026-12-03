@@ -33,6 +33,9 @@ const COLUNAS = [
   ['iri_medio', 'IRI', false, ['iri_medio', 'iri', 'irimedio']],
   ['sentido', 'sentido / pista (opcional)', false, ['sentido', 'pista', 'sentido_pista']],
   ['sre_segmento', 'nº do intervalo (opcional)', false, ['sre_segmento', 'segmento_200', 'intervalo']],
+  ['atr', 'ATR, trilha de roda em mm (opcional)', false, ['atr', 'atr_medio', 'trilha_roda']],
+  ['fc_2', 'FC-2, fração trincada classe 2 (opcional)', false, ['fc_2', 'fc2', 'fc_2_medio']],
+  ['fc_3', 'FC-3, fração trincada classe 3 (opcional)', false, ['fc_3', 'fc3', 'fc_3_medio']],
   ['ciclo_iri', 'ciclo do IRI (opcional)', false, ['ciclo_iri', 'ciclo_nome_iri']],
   ['ciclo_igg', 'ciclo do IGG (opcional)', false, ['ciclo_igg', 'ciclo_nome_igg']],
   ['ciclo_d0', 'ciclo da deflexão (opcional)', false, ['ciclo_d0', 'ciclo_deflexao', 'ciclo_nome_deflexao']],
@@ -186,6 +189,7 @@ export class Rodar {
         sre: s, sre_segmento: i + 1, km_inicial: iv.km_inicial, km_final: iv.km_final,
         d0: iv.d0, igg: iv.igg, iri_medio: iv.iri, aca: iv.aca, d0_medido: iv.d0_obs, igg_medido: iv.igg_obs, iri_medido: iv.iri_obs,
         ciclo_iri: iv.ciclo_iri ?? null, ciclo_igg: iv.ciclo_igg ?? null, ciclo_d0: iv.ciclo_d0 ?? null,
+        atr: iv.atr ?? null, fc_2: iv.fc_2 ?? null, fc_3: iv.fc_3 ?? null,
       })));
       if (baixar) {
         baixarCsv(`dataset_original_${sel.length}_sres.csv`, linhas);
@@ -473,7 +477,7 @@ export class Rodar {
     this.$('rd-explicacao').innerHTML = `<h3>Por que esta segmentação</h3><ul>${[...linhas, q.cam ? cot : 'Sem d0 suficiente: só a segmentação funcional existe.', ...fus.map((f) => `Fusões — ${f}`),
       `PELT bruto antes das fusões: funcional ${r.bruto.funcional}, estrutural ${r.bruto.estrutural}, combinada ${r.bruto.combinada} quebras.`].map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
     const cols = [['tipo', 'Tipo'], ['seg_id', 'Seg.'], ['km_inicial', 'km inicial'], ['km_final', 'km final'], ['comprimento_km', 'Comprimento'], ['n_intervalos', 'Intervalos'],
-      ['d0_medio', 'd0 médio'], ['d0_desvio', 'd0 desvio'], ['d0_cv', 'd0 CV'], ['igg_medio', 'IGG médio'], ['igg_cv', 'IGG CV'], ['iri_medio', 'IRI médio'], ['iri_cv', 'IRI CV'], ['coerente', 'Coerente']];
+      ['d0_medio', 'd0 médio'], ['d0_desvio', 'd0 desvio'], ['d0_cv', 'd0 CV'], ['igg_medio', 'IGG médio'], ['igg_cv', 'IGG CV'], ['iri_medio', 'IRI médio'], ['iri_cv', 'IRI CV'], ['atr_medio', 'ATR médio'], ['fc2_medio', 'FC-2 médio'], ['fc3_medio', 'FC-3 médio'], ['coerente', 'Coerente']];
     const cel = (v) => (v === null || v === undefined ? '—' : typeof v === 'boolean' ? (v ? 'sim' : 'não') : typeof v === 'number' ? v.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : esc(v));
     this.$('rd-tabela-sre').innerHTML = `<table><thead><tr>${cols.map(([, rr]) => `<th>${rr}</th>`).join('')}</tr></thead><tbody>${q.segmentos.map((g) => `<tr>${cols.map(([k]) => `<td class="${k === 'tipo' ? 'txt' : ''}">${cel(g[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     if (this.raiz.querySelector('#rd-abas .aba.ativa')?.dataset.aba === 'sens') this.abrirSensibilidade(s);
