@@ -1,6 +1,6 @@
 // Exportação de segmentos homogêneos em Shapefile (polilinhas, WGS 84), sem bibliotecas externas:
 // grava .shp, .shx, .dbf, .prj e .cpg de cada camada e compacta tudo num .zip (sem compressão).
-import { criarReferencia } from './util.js';
+import { criarReferencia, comCarimbo } from './util.js';
 
 const PRJ_WGS84 = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
 const utf8 = new TextEncoder();
@@ -161,6 +161,7 @@ function zipar(arquivos) {
  * com um shapefile de polilinhas (WGS 84) por camada não vazia.
  */
 export function baixarShapefile(arquivo, camadas) {
+  arquivo = comCarimbo(arquivo);
   const arqs = [];
   for (const [nome, feicoes] of Object.entries(camadas)) {
     if (!feicoes || !feicoes.length) continue;

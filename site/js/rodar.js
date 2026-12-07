@@ -7,7 +7,7 @@ import * as GS from './graficos_seg.js';
 import { baixarPng } from './exportar.js';
 import { baixarShapefile, trechoLonLat } from './shapefile.js';
 import { carregarIntervalos } from './dados.js';
-import { num, km, esc, baixarCsv, criarReferencia, camadaBase, comSentido, sentidoDoSre, TIPOS, SITUACOES as LISTA_SITUACOES } from './util.js';
+import { num, km, esc, baixarCsv, criarReferencia, camadaBase, comSentido, comCarimbo, sentidoDoSre, TIPOS, SITUACOES as LISTA_SITUACOES } from './util.js';
 
 const LIBS = {
   xlsx: new URL('../vendor/xlsx.full.min.js', import.meta.url).href,
@@ -575,7 +575,7 @@ export class Rodar {
       { parametro: 'penalidade minima da varredura', valor: res.betaMin }, { parametro: 'cotovelo do dataset', valor: res.betaRede },
       { parametro: 'modo do alpha_km', valor: this.cfg.modoAlpha }, { parametro: 'alpha_km funcional', valor: res.alpha },
     ]), 'PARAMETROS');
-    XLSX.writeFile(wb, 'segmentacao_resultado.xlsx');
+    XLSX.writeFile(wb, comCarimbo('segmentacao_resultado.xlsx'));
   }
 }
 

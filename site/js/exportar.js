@@ -1,6 +1,6 @@
 // Saídas padrão do modelo (as mesmas do notebook v8): planilha Excel com as abas FUNCIONAL, ESTRUTURAL,
 // COMBINADA, AUDITORIA, CENARIOS_SRE e PARAMETROS, e os gráficos em PNG.
-import { baixarCsv, comSentido } from './util.js';
+import { baixarCsv, comSentido, comCarimbo } from './util.js';
 
 const XLSX_URL = new URL('../vendor/xlsx.full.min.js', import.meta.url).href;
 let carga = null;
@@ -15,6 +15,7 @@ export function carregarXlsx() {
 
 /** abas = { NOME: [linhas] }; nomes de aba têm no máximo 31 caracteres */
 export async function baixarExcel(arquivo, abas) {
+  arquivo = comCarimbo(arquivo);
   await carregarXlsx();
   const wb = XLSX.utils.book_new();
   for (const [nome, dados] of Object.entries(abas)) {
@@ -59,7 +60,7 @@ export async function baixarPng(el, nome, { largura = 1600, altura = null } = {}
   document.body.appendChild(tmp);
   try {
     await Plotly.newPlot(tmp, copia.data, copia.layout, { staticPlot: true, displayModeBar: false });
-    await Plotly.downloadImage(tmp, { format: 'png', filename: nome, width: largura, height: h, scale: 2 });
+    await Plotly.downloadImage(tmp, { format: 'png', filename: comCarimbo(nome), width: largura, height: h, scale: 2 });
   } finally {
     Plotly.purge(tmp);
     tmp.remove();

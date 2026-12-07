@@ -166,6 +166,19 @@ export const comSentido = (linhas) => linhas.map((l) => {
   return { sre, sentido: sentidoDoSre(sre), ...resto };
 });
 
+/** data/hora local compacta para nomear exportações: AAAA-MM-DD_HHMMSS */
+export function carimbo(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+/** insere o carimbo de data/hora antes da extensão do nome do arquivo */
+export function comCarimbo(nome) {
+  const i = String(nome ?? '').lastIndexOf('.');
+  const c = `_${carimbo()}`;
+  return i > 0 ? `${nome.slice(0, i)}${c}${nome.slice(i)}` : `${nome}${c}`;
+}
+
 export function baixarCsv(nome, dados) {
   if (!dados.length) return;
   const linhas = comSentido(dados);
@@ -178,7 +191,7 @@ export function baixarCsv(nome, dados) {
   };
   const csv = [cols.join(';'), ...linhas.map((l) => cols.map((c) => cel(l[c])).join(';'))].join('\r\n');
   const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: nome });
+  const a = Object.assign(document.createElement('a'), { href: url, download: comCarimbo(nome) });
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
