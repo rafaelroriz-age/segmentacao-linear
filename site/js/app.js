@@ -377,7 +377,7 @@ function montarSelFatorTabela() {
 const COLS_SEG = [
   ['seg_id', 'Seg.', 0], ['km_inicial', 'km inicial', 3], ['km_final', 'km final', 3], ['comprimento_km', 'Comprimento (km)', 3], ['n_intervalos', 'Intervalos', 0],
   ['d0_medio', 'd0 médio', 2], ['d0_desvio', 'd0 desvio', 2], ['d0_erro_padrao', 'd0 erro padrão', 2], ['d0_cv', 'd0 CV', 3], ['d0_frac_medido', 'd0 medido', 3],
-  ['igg_medio', 'IGG médio', 2], ['igg_desvio', 'IGG desvio', 2], ['igg_cv', 'IGG CV', 3], ['iri_medio', 'IRI médio', 2], ['iri_desvio', 'IRI desvio', 2], ['iri_cv', 'IRI CV', 3], ['atr_medio', 'ATR médio', 2], ['fc2_medio', 'FC-2 médio', 3], ['fc3_medio', 'FC-3 médio', 3], ['coerente', 'Coerente', -1],
+  ['igg_medio', 'IGG médio', 2], ['igg_desvio', 'IGG desvio', 2], ['igg_cv', 'IGG CV', 3], ['iri_medio', 'IRI médio', 2], ['iri_desvio', 'IRI desvio', 2], ['iri_cv', 'IRI CV', 3], ['atr_medio', 'ATR médio', 2], ['atr_desvio', 'ATR desvio', 2], ['fc2_medio', 'FC-2 médio', 3], ['fc3_medio', 'FC-3 médio', 3], ['coerente', 'Coerente', -1],
 ];
 
 function linhasTabela(pac) {

@@ -187,11 +187,12 @@ def juntar_ciclos(valores):
 
 def ciclos_dos_segmentos(segmento, intervalo):
     """Ciclos de IRI, IGG e deflexao de cada segmento = ciclos distintos dos intervalos de 200 m dentro dele,
-    mais as medias de ATR, FC-2 e FC-3 dos intervalos medidos dentro dele."""
+    mais as medias de ATR, FC-2 e FC-3 e o desvio padrao amostral do ATR dos intervalos medidos dentro dele."""
     segmento = segmento.copy()
     por = {s: g for s, g in intervalo.groupby('sre', sort=False)}
     novos = {c: [None] * len(segmento) for c in CICLOS_ENTRADA.values()}
     medias = {c: [None] * len(segmento) for c in MEDIDAS_ENTRADA.values()}
+    medias['atr_desvio'] = [None] * len(segmento)
     for pos, (s, k0, k1) in enumerate(zip(segmento['sre'], segmento['km_inicial'], segmento['km_final'])):
         g = por.get(s)
         if g is None:
@@ -203,6 +204,8 @@ def ciclos_dos_segmentos(segmento, intervalo):
             v = g[c].to_numpy(dtype=float)[m]
             v = v[np.isfinite(v)]
             medias[dest][pos] = round(float(v.mean()), 4) if len(v) else None
+            if c == 'atr':   # desvio amostral (n - 1): nulo com menos de dois intervalos medidos
+                medias['atr_desvio'][pos] = round(float(v.std(ddof=1)), 4) if len(v) > 1 else None
     for c, v in {**novos, **medias}.items():
         segmento[c] = v
     return segmento
@@ -598,7 +601,7 @@ def gravar_site(tabs, meta):
         # mesmo formato de segmentos_rede_completo(p_tipo): todas as estatisticas, para o download da malha
         campos = ['sre', 'seg_id', 'km_inicial', 'km_final', 'comprimento_km', 'n_intervalos', 'd0_medio', 'd0_desvio', 'd0_erro_padrao', 'd0_cv',
                   'd0_frac_medido', 'igg_medio', 'igg_desvio', 'igg_cv', 'iri_medio', 'iri_desvio', 'iri_cv', 'coerente',
-                  'ciclo_iri', 'ciclo_igg', 'ciclo_d0', 'atr_medio', 'fc2_medio', 'fc3_medio']
+                  'ciclo_iri', 'ciclo_igg', 'ciclo_d0', 'atr_medio', 'fc2_medio', 'fc3_medio', 'atr_desvio']
         completo = [limpar([getattr(r, c) for c in campos]) for r in t.itertuples()]
         with open(os.path.join(SAIDA_SITE, f'segmentos_completo_{tipo}.json'), 'w', encoding='utf-8') as f:
             json.dump(completo, f, ensure_ascii=False, separators=(',', ':'))

@@ -478,6 +478,13 @@ const mediaMedidos = (arr, lo, hi) => {
   return v.length ? E.media(v) : null;
 };
 
+/** desvio padrão amostral (n − 1) dos valores medidos de um trecho; null com menos de dois intervalos medidos */
+const desvioMedidos = (arr, lo, hi) => {
+  if (!arr) return null;
+  const v = arr.slice(lo, hi).filter(Number.isFinite);
+  return v.length > 1 ? E.desvio(v, 1) : null;
+};
+
 function atributos(a, lo, hi, kmA, kmB, p) {
   const fat = (k) => a[k].slice(lo, hi);
   const d0 = fat('d0'), igg = fat('igg'), iri = fat('iri');
@@ -494,7 +501,7 @@ function atributos(a, lo, hi, kmA, kmB, p) {
     iri_medio: arred(irim, 2), iri_desvio: arred(irisd, 2), iri_cv: arred(iricv, 3),
     coerente: cvs.length > 0 && Math.max(...cvs) <= p.CV_LIMITE,
     ...ciclosDe(a, lo, hi),
-    atr_medio: arred(mediaMedidos(a.atr, lo, hi), 3), fc2_medio: arred(mediaMedidos(a.fc_2, lo, hi), 4), fc3_medio: arred(mediaMedidos(a.fc_3, lo, hi), 4),
+    atr_medio: arred(mediaMedidos(a.atr, lo, hi), 3), atr_desvio: arred(desvioMedidos(a.atr, lo, hi), 3), fc2_medio: arred(mediaMedidos(a.fc_2, lo, hi), 4), fc3_medio: arred(mediaMedidos(a.fc_3, lo, hi), 4),
   };
 }
 

@@ -57,6 +57,7 @@ const DICIONARIO = [
   ['n_intervalos', 'inteiro', 'Quantidade de intervalos de 200 m no segmento', 'saída'],
   ['d0_medio / igg_medio / iri_medio', 'número', 'Médias do segmento', 'saída'],
   ['atr_medio / fc2_medio / fc3_medio', 'número', 'Média do segmento de ATR, FC-2 e FC-3, só dos intervalos medidos; vazio se nenhum intervalo do segmento foi medido', 'saída'],
+  ['atr_desvio', 'número (mm)', 'Desvio padrão amostral do ATR entre os intervalos medidos do segmento; vazio se houver menos de dois medidos', 'saída'],
   ['d0_desvio / d0_cv', 'número', 'Desvio padrão e coeficiente de variação do d0 no segmento', 'saída'],
   ['coerente', 'sim / não', 'Todos os CVs do segmento ≤ 1', 'saída'],
   ['penalidade', 'número', 'Penalidade usada no passo da sensibilidade', 'sensibilidade'],

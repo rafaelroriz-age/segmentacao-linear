@@ -58,7 +58,7 @@ export function carregarSegmentosRede(tipo) {
 
 // segmentos da malha com todas as estatísticas da planilha do SRE (só para download)
 const CAMPOS_COMPLETO = ['sre', 'seg_id', 'km_inicial', 'km_final', 'comprimento_km', 'n_intervalos', 'd0_medio', 'd0_desvio', 'd0_erro_padrao', 'd0_cv', 'd0_frac_medido',
-  'igg_medio', 'igg_desvio', 'igg_cv', 'iri_medio', 'iri_desvio', 'iri_cv', 'coerente', 'ciclo_iri', 'ciclo_igg', 'ciclo_d0', 'atr_medio', 'fc2_medio', 'fc3_medio'];
+  'igg_medio', 'igg_desvio', 'igg_cv', 'iri_medio', 'iri_desvio', 'iri_cv', 'coerente', 'ciclo_iri', 'ciclo_igg', 'ciclo_d0', 'atr_medio', 'fc2_medio', 'fc3_medio', 'atr_desvio'];
 const cacheSegCompleto = new Map();
 export function carregarSegmentosRedeCompleto(tipo) {
   if (!cacheSegCompleto.has(tipo)) {
