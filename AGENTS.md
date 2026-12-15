@@ -222,3 +222,13 @@ export_excel.py   →  .xlsx com abas WARD_d0, WARD_dc, PELT_d0, PELT_dc
 3. **Testes:** não há suite de testes automatizados; validação manual com `check_output.py` e comparação de planilhas.
 4. **SRE por SRE:** o script de produção processa cada SRE independentemente — não assumir continuidade entre SREs diferentes.
 5. **Arquivo de entrada corrente:** `20260611-112405.xlsx` (GO-334, estudos de deflexão e IRI).
+
+
+## Entrada do modelo v8 vinda do SGP Prod
+
+O notebook `segmentacao_rede_v8.ipynb` (e o de sensibilidade) lê `INPUT_FILE` de: xlsx antigo (`analitica_segmentacao_*.xlsx`),
+parquet `producao_segmentacao_<dd-mm-aa>.parquet` ou tabela `'db:entrada_segmentacao'` (`entrada_dados.ler_entrada`).
+Os arquivos e a tabela são gerados por `../metabase-auto/scripts/entrada_segmentacao.py --sync --publicar-banco`, a partir
+das tabelas originais do SGP Prod, com a consulta `../metabase-auto/scripts/sql/entrada_segmentacao.sql`. Não gere nem edite
+a entrada à mão: rode o script. Detalhes e conferência com o dataset original: `documentacao-ia/07-entrada-producao.md`
+e `../metabase-auto/docs/11-entrada-segmentacao.md`.

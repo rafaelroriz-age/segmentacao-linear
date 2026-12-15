@@ -73,3 +73,10 @@ git config filter.nbstrip.smudge cat
 
 O deploy do site é feito por `.github/workflows/pages.yml` a cada push em `main` que altere `site/`
 (em *Settings → Pages*, fonte = GitHub Actions).
+
+
+## Entrada do modelo (SGP Prod)
+
+A entrada de `segmentacao_rede_v8*.ipynb` pode vir direto do banco de produção: `INPUT_FILE = 'producao_segmentacao_<dd-mm-aa>.parquet'`
+ou `'db:entrada_segmentacao'`. Atualização: `cd ..\metabase-auto && python scripts\entrada_segmentacao.py --sync --publicar-banco`.
+Ver `documentacao-ia/07-entrada-producao.md`.

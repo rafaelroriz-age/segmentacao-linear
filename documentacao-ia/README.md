@@ -17,6 +17,7 @@
 | `04-historico.md` | Linha do tempo do que já foi feito (pesquisa → produção → segmentação em malha). |
 | `05-scripts.md` | Descrição dos scripts principais, formatos de entrada/saída e parâmetros. |
 | `06-perguntas-para-o-modelo.md` | As dúvidas e pedidos específicos para o modelo de IA ajudar. |
+| `07-entrada-producao.md` | Entrada do modelo montada direto do SGP Prod (arquivo `producao_segmentacao_*` ou tabela `db:entrada_segmentacao`), fluxo de atualização e conferência com o dataset analítico. |
 
 ---
 

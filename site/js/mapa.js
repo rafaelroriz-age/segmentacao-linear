@@ -46,7 +46,7 @@ export class Mapa {
 
   // cursor sobre o mapa: km do SRE selecionado mais próximo, se estiver a menos de ~24 px da linha
   miraDoMapa(e) {
-    if (!this.selecionado || !this.pacote) return;
+    if (!this.selecionado || !this.pacote || !this.porSre.has(this.selecionado)) return;
     const r = this.ref(this.selecionado, true).kmDe(e.latlng.lat, e.latlng.lng);
     const mPorPx = 40075016 * Math.cos(e.latlng.lat * Math.PI / 180) / 2 ** (this.map.getZoom() + 8);
     const k = r.distM / mPorPx <= 24 ? r.km : null;
@@ -56,7 +56,7 @@ export class Mapa {
 
   /** marca o km k do SRE selecionado (null apaga) — mira sincronizada com o perfil longitudinal */
   mira(k) {
-    if (k === null || k === undefined || !this.selecionado || !this.pacote) {
+    if (k === null || k === undefined || !this.selecionado || !this.pacote || !this.porSre.has(this.selecionado)) {
       if (this.marcaMira) { this.marcaMira.remove(); this.marcaMira = null; }
       return;
     }
@@ -88,6 +88,8 @@ export class Mapa {
   }
 
   carregarMalha(sres, limites) {
+    // SREs sem geometria no shape (novos na entrada) ficam fora do mapa; seguem na tabela e nos gráficos
+    sres = sres.filter((s) => (s.geom_mapa || []).length >= 2);
     this.sres = sres;
     this.porSre = new Map(sres.map((s) => [s.sre, s]));
     this.limites = limites;
@@ -334,7 +336,7 @@ export class Mapa {
     const s = pac.sre;
     const nivel = this.nivel();
     this.nivelDetalhe = nivel;
-    if (!s || !s.geom_detalhe || !pac.intervalos.length) return;
+    if (!s || !s.geom_detalhe || s.geom_detalhe.length < 2 || !this.porSre.has(s.sre) || !pac.intervalos.length) return;
     if (!this.geomDet?.[s.sre]) {
       this.geomDet = { ...(this.geomDet || {}), [s.sre]: s.geom_detalhe };
       this.refsDet.delete(s.sre);
