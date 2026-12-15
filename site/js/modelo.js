@@ -186,6 +186,7 @@ export const cropsNormal = (y, betaMin, p = PADRAO, piso = 1e-9) => crops(y, bet
 
 // desvio do ruído: MAD das diferenças sucessivas (robusto a degraus), para pôr l2/linear numa escala comum
 function escalaRuido(v) {
+  v = v.filter(Number.isFinite);   // trechos sem dado ficam de fora
   const d = [];
   for (let i = 1; i < v.length; i++) d.push(Math.abs(v[i] - v[i - 1]));
   const s = d.length ? E.mediana(d) / 0.6745 / Math.SQRT2 : 0;
@@ -198,8 +199,8 @@ export function sinalEstrutural(a, cfg = CFG_PADRAO) {
   let y;
   if (cfg.estrut === 'raio') y = a.raio.map((v) => (v > 0 ? Math.log(v) : NaN));
   else if (cfg.estrut === 'aca') {
-    if (a.aca && a.aca.every(Number.isFinite)) y = a.aca;
-    else { const m = E.media(a.d0); let acc = 0; y = a.d0.map((v) => (acc += v - m)); }
+    const temAca = a.aca && a.aca.length === a.d0.length && a.aca.every((v, i) => Number.isFinite(v) === Number.isFinite(a.d0[i]));
+    y = temAca && a.aca.some(Number.isFinite) ? a.aca : somaAcumulada(a.d0);
   } else y = a.d0;
   if (cfg.modelo === 'normal') return y;
   const base = cfg.estrut === 'aca' ? a.d0 : y;   // a ACA é a soma do d0: o ruído vem do d0
@@ -211,14 +212,46 @@ export function sinalEstrutural(a, cfg = CFG_PADRAO) {
 export const serieTesteEstrut = (a, cfg = CFG_PADRAO) => (cfg.estrut === 'raio' ? a.raio : a.d0);
 export const obsEstrut = (a, cfg = CFG_PADRAO) => (cfg.estrut === 'raio' ? a.raio_obs : a.d0_obs);
 
+/** SRE tem sinal estrutural suficiente para o PELT: conta só os intervalos com dado (trechos sem dado ficam de fora) */
 export function temEstrut(a, cfg = CFG_PADRAO, p = PADRAO) {
   const s = cfg.estrut === 'raio' ? a.raio : a.d0;
-  return !!s && s.length >= 2 * Math.max(p.MIN_SIZE, MIN_SIZE_CUSTO[cfg.modelo]) && s.every((v) => Number.isFinite(v) && (cfg.estrut !== 'raio' || v > 0));
+  return !!s && s.filter((v) => Number.isFinite(v) && (cfg.estrut !== 'raio' || v > 0)).length >= 2 * Math.max(p.MIN_SIZE, MIN_SIZE_CUSTO[cfg.modelo]);
 }
 
-/** caminho CROPS do SRE: Ks crescente, custo Q e faixa [inf, sup] de penalidade em que cada solução é ótima */
+// ── trechos sem dado (2+ intervalos seguidos sem medição: a lacuna de 1 intervalo já foi preenchida) ──
+/** soma acumulada das diferenças à média (ACA) só nos intervalos com d0; NaN onde não há dado */
+function somaAcumulada(d0) {
+  const v = d0.filter(Number.isFinite);
+  const m = v.length ? E.media(v) : NaN;
+  let acc = 0;
+  return d0.map((x) => (Number.isFinite(x) ? (acc += x - m) : NaN));
+}
+
+/** índices dos intervalos com dado */
+const indicesValidos = (serie) => serie.reduce((o, v, i) => (Number.isFinite(v) ? (o.push(i), o) : o), []);
+
+/** índices em que o SRE entra ou sai de um trecho sem dado: quebras fixas (cada trecho sem dado = um segmento
+ *  único sem dados). Mesma regra do notebook v8 (fronteiras_lacunas). */
+export function fronteirasLacunas(serie) {
+  const ok = Array.from(serie, Number.isFinite);
+  if (ok.every(Boolean) || !ok.some(Boolean)) return [];
+  const out = [];
+  for (let i = 1; i < ok.length; i++) if (ok[i] !== ok[i - 1]) out.push(i);
+  return out;
+}
+
+/** sinais do SRE só nos intervalos de `idx` (o PELT não vê os trechos sem dado). Mesma regra do notebook (comprimir). */
+function comprimir(a, idx) {
+  const N = a.ini.length, out = {};
+  for (const [k, v] of Object.entries(a)) out[k] = Array.isArray(v) && v.length === N ? idx.map((i) => v[i]) : v;
+  return out;
+}
+
+/** caminho CROPS do SRE (só os intervalos com dado): Ks crescente, custo Q e faixa [inf, sup] de penalidade em que
+ *  cada solução é ótima; bkps em índices da série comprimida (segmentarSre devolve ao SRE inteiro) */
 export function caminhoSre(a, betaMin, p = PADRAO, cfg = CFG_PADRAO) {
-  const y = sinalEstrutural(a, cfg);
+  const yInt = sinalEstrutural(a, cfg);
+  const y = indicesValidos(yInt).map((i) => yInt[i]);
   const piso = cfg.modelo === 'normal' ? pisoVariancia(y, p) : 0;
   const path = crops(y, betaMin, p, piso, cfg.modelo);
   const Ks = [...path.keys()].sort((x, y) => x - y);
@@ -293,7 +326,17 @@ function bicL2(X, bkps) {
 
 export const extensao = (a, lo, hi) => (hi < a.ini.length ? a.ini[hi] : Math.max(...a.fim.slice(lo, hi))) - Math.min(...a.ini.slice(lo, hi));
 
+/** PELT l2 sobre o sinal funcional medido (trechos sem dado retirados); quebras em índices do SRE inteiro */
 export function segmentarFuncional(a, alpha, p = PADRAO, sinal = 'igg') {
+  const idx = indicesValidos(a[sinal]);
+  if (idx.length === a[sinal].length) return segmentarFuncionalSerie(a, alpha, p, sinal);
+  if (!idx.length) return { quebras: [], pen: null, bic: null, candidatos: [] };
+  const f = segmentarFuncionalSerie(comprimir(a, idx), alpha, p, sinal);
+  const volta = (q) => q.map((b) => idx[b]);
+  return { ...f, quebras: volta(f.quebras), candidatos: f.candidatos.map((c) => ({ ...c, quebras: volta(c.quebras) })) };
+}
+
+function segmentarFuncionalSerie(a, alpha, p, sinal) {
   const serie = a[sinal];
   const N = serie.length;
   const pens = bandaPenalidades(alpha * extensao(a, 0, N), p.MARGEM_PEN, p.N_CAND_PEN);
@@ -328,14 +371,16 @@ function pBF(x, y) {
 
 /** funde seções consecutivas sem diferença em nenhuma série; devolve as quebras restantes e o registro
  *  de cada fusão (explicabilidade). series = [[array, testaVariancia, nome]] */
-export function fundirTestes(inicios, series, N, alpha, registro = null) {
+export function fundirTestes(inicios, series, N, alpha, registro = null, fixas = []) {
+  const fixa = new Set(fixas);   // fronteiras de trecho sem dado: nunca fundidas
   const fr = [...inicios].map(Number).sort((x, y) => x - y);
   while (fr.length) {
     const lim = [0, ...fr, N];
-    const ps = fr.map((_, i) => {
+    const ps = fr.map((q, i) => {
+      if (fixa.has(q)) return -1;
       let pv = 1;
       for (const [s, testaVar] of series) {
-        const x = s.slice(lim[i], lim[i + 1]), y = s.slice(lim[i + 1], lim[i + 2]);
+        const x = s.slice(lim[i], lim[i + 1]).filter(Number.isFinite), y = s.slice(lim[i + 1], lim[i + 2]).filter(Number.isFinite);
         pv = Math.min(pv, pWelch(x, y), testaVar ? pBF(x, y) : 1);
       }
       return pv;
@@ -427,10 +472,23 @@ export function regraEspacialHomogenea(fronteiras, kmMin, kmMax, ini, sinais, p 
   return dividirMaximo(b, kmMin, kmMax, p);
 }
 
-/** regraEspacial sobre quebras em índices (1º intervalo do segmento seguinte) */
-function regraEspacialIdx(quebras, ini, kmMin, kmMax, p) {
+/** regraEspacial sobre quebras em índices (1º intervalo do segmento seguinte). fixas = fronteiras dos trechos sem
+ *  dado: ficam sempre, e a regra vale dentro de cada bloco entre elas (o trecho sem dado é um segmento único, mesmo
+ *  menor que o mínimo ou maior que o máximo). Mesma regra de supabase/exportar_dados.py (regra_espacial_idx). */
+function regraEspacialIdx(quebras, ini, kmMin, kmMax, p, fixas = [], serie = null) {
   const N = ini.length;
-  return [...new Set(regraEspacial(quebras.map((s) => ini[s]), kmMin, kmMax, p).map((k) => searchsorted(ini, k)))].filter((s) => s > 0 && s < N).sort((x, y) => x - y);
+  const fx = [...new Set(fixas)].filter((s) => s > 0 && s < N).sort((x, y) => x - y);
+  const lims = [0, ...fx, N], out = new Set(fx);
+  for (let j = 0; j < lims.length - 1; j++) {
+    const lo = lims[j], hi = lims[j + 1];
+    if (serie && !Number.isFinite(serie[lo])) continue;   // bloco sem dado: segmento único, sem mínimo nem máximo
+    const k0 = lo === 0 ? kmMin : ini[lo], k1 = hi === N ? kmMax : ini[hi];
+    for (const k of regraEspacial(quebras.filter((s) => s > lo && s < hi).map((s) => ini[s]), k0, k1, p)) {
+      const s = searchsorted(ini, k);
+      if (s > lo && s < hi) out.add(s);
+    }
+  }
+  return [...out].sort((x, y) => x - y);
 }
 
 /** funcional + estrutural: fronteiras estruturais + funcionais que não caem a até BUFFER_KM de uma estrutural
@@ -486,7 +544,7 @@ const desvioMedidos = (arr, lo, hi) => {
 };
 
 function atributos(a, lo, hi, kmA, kmB, p) {
-  const fat = (k) => a[k].slice(lo, hi);
+  const fat = (k) => a[k].slice(lo, hi).filter(Number.isFinite);   // trecho sem dado fica de fora (segmento sem dado -> vazio)
   const d0 = fat('d0'), igg = fat('igg'), iri = fat('iri');
   const [d0m, d0cv] = mediaCv(d0), [iggm, iggcv] = mediaCv(igg), [irim, iricv] = mediaCv(iri);
   const cvs = [d0cv, iggcv, iricv].filter((c) => c !== null && !Number.isNaN(c));
@@ -495,7 +553,7 @@ function atributos(a, lo, hi, kmA, kmB, p) {
   const obs = a.d0_obs ? a.d0_obs.slice(lo, hi) : [];
   return {
     km_inicial: arred(kmA, 3), km_final: arred(kmB, 3), comprimento_km: arred(kmB - kmA, 3), n_intervalos: hi - lo,
-    d0_medio: arred(d0m, 2), d0_desvio: arred(d0sd, 2), d0_erro_padrao: d0sd === null ? null : arred(d0sd / Math.sqrt(hi - lo), 2),
+    d0_medio: arred(d0m, 2), d0_desvio: arred(d0sd, 2), d0_erro_padrao: d0sd === null ? null : arred(d0sd / Math.sqrt(d0.length), 2),
     d0_cv: arred(d0cv, 3), d0_frac_medido: obs.length ? arred(obs.filter(Boolean).length / obs.length, 3) : null,
     igg_medio: arred(iggm, 2), igg_desvio: arred(iggsd, 2), igg_cv: arred(iggcv, 3),
     iri_medio: arred(irim, 2), iri_desvio: arred(irisd, 2), iri_cv: arred(iricv, 3),
@@ -582,12 +640,16 @@ export function segmentarSre(a, { alphaFunc, beta, cam, p = PADRAO, auditar = tr
   const ini = a.ini;
   const kmMin = Math.min(...ini), kmMax = Math.max(...a.fim);
   const sFunc = a[cfg.func] || [];
-  const temIgg = N > 0 && sFunc.length === N && sFunc.every(Number.isFinite);
+  const temIgg = N > 0 && sFunc.length === N && sFunc.some(Number.isFinite);
   const temD0 = !!cam;
-  const yEst = temD0 ? sinalEstrutural(a, cfg) : a.d0;
+  const yEst = sinalEstrutural(a, cfg);
   const teste = serieTesteEstrut(a, cfg);
   const piso = cfg.modelo === 'normal' ? pisoVariancia(yEst, p) : 0;
   const fusoes = { funcional: [], estrutural: [], combinada: [] };
+  // trecho sem dado (2+ intervalos seguidos) = um segmento único sem dados: suas fronteiras são quebras fixas
+  const fixF = sFunc.length === N ? fronteirasLacunas(sFunc) : [];
+  const fixE = fronteirasLacunas(yEst);
+  const comFixas = (q, fx) => [...new Set([...q, ...fx])].sort((x, y) => x - y);
 
   // funcional
   let funcS = [], penFunc = null, candFunc = [];
@@ -597,31 +659,47 @@ export function segmentarSre(a, { alphaFunc, beta, cam, p = PADRAO, auditar = tr
   }
   const nFuncBruto = funcS.length;
   if (p.FUNDIR_FUNC && temIgg) funcS = fundirTestes(funcS, [[sFunc, false]], N, p.ALPHA_TESTE, fusoes.funcional);
+  funcS = comFixas(funcS, fixF);
 
-  // estrutural: solução do caminho CROPS na penalidade escolhida
+  // estrutural: solução do caminho CROPS (só intervalos com dado) na penalidade escolhida
   let estrutS = [];
-  if (temD0) estrutS = cam.bkps[kOtimo(cam, beta)].slice(0, -1).map(Number);
+  if (temD0) { const idx = indicesValidos(yEst); estrutS = cam.bkps[kOtimo(cam, beta)].slice(0, -1).map((b) => idx[b]); }
   const nEstrutBruto = estrutS.length;
   if (p.FUNDIR_ESTRUT && temD0) estrutS = fundirTestes(estrutS, [[teste, true]], N, p.ALPHA_TESTE, fusoes.estrutural);
+  estrutS = comFixas(estrutS, fixE);
 
-  // regra espacial (mínimo e máximo por segmento) também na funcional e na estrutural
-  funcS = regraEspacialIdx(funcS, ini, kmMin, kmMax, p);
-  estrutS = regraEspacialIdx(estrutS, ini, kmMin, kmMax, p);
+  // regra espacial (mínimo e máximo por segmento) também na funcional e na estrutural, bloco a bloco entre lacunas
+  funcS = regraEspacialIdx(funcS, ini, kmMin, kmMax, p, fixF, sFunc.length === N ? sFunc : null);
+  estrutS = regraEspacialIdx(estrutS, ini, kmMin, kmMax, p, fixE, yEst);
 
-  // combinada em 2 etapas
-  let subS = estrutS;
-  if (temD0 && p.SUBSEGMENTAR_COMB) {
-    const lims = [0, ...funcS, N];
-    subS = [];
-    for (let i = 0; i < lims.length - 1; i++) subS.push(...segmentarEstruturalTrecho(yEst, lims[i], lims[i + 1], beta, piso, p, cfg.modelo));
+  // combinada em 2 etapas, região a região entre fronteiras de lacuna (funcional ou estrutural); região sem dado = 1 segmento
+  const fixas = comFixas(fixF, fixE);
+  const regioes = [0, ...fixas, N];
+  const todos = (s, lo, hi) => { for (let i = lo; i < hi; i++) if (!Number.isFinite(s[i])) return false; return true; };
+  let subS = [], combS = [];
+  for (let j = 0; j < regioes.length - 1; j++) {
+    const lo = regioes[j], hi = regioes[j + 1];
+    const k0 = lo === 0 ? kmMin : ini[lo], k1 = hi === N ? kmMax : ini[hi];
+    if (!Number.isFinite(yEst[lo]) && !Number.isFinite(sFunc[lo])) continue;   // região sem nenhum dado: segmento único
+    const estOk = temD0 && todos(yEst, lo, hi), funcOk = temIgg && todos(sFunc, lo, hi);
+    let subR;
+    if (estOk && p.SUBSEGMENTAR_COMB) {
+      const lims = [lo, ...funcS.filter((s) => s > lo && s < hi), hi];
+      subR = [];
+      for (let i = 0; i < lims.length - 1; i++) subR.push(...segmentarEstruturalTrecho(yEst, lims[i], lims[i + 1], beta, piso, p, cfg.modelo));
+    } else subR = estrutS.filter((s) => s > lo && s < hi);
+    subS.push(...subR);
+    const iniR = ini.slice(lo, hi);
+    const km = reconciliarCombinada(funcS.filter((s) => s > lo && s < hi).map((s) => ini[s]), subR.map((s) => ini[s]), k0, k1, p, iniR,
+      [...(estOk ? [yEst.slice(lo, hi)] : []), ...(funcOk ? [sFunc.slice(lo, hi)] : [])]);
+    combS.push(...km.map((k) => lo + searchsorted(iniR, k)));
   }
+  combS = comFixas(combS.filter((s) => s > 0 && s < N), fixas);
   const funcKm = funcS.map((s) => ini[s]);
-  const combKm = reconciliarCombinada(funcKm, subS.map((s) => ini[s]), kmMin, kmMax, p, ini, [...(temD0 ? [yEst] : []), ...(temIgg ? [sFunc] : [])]);
-  let combS = [...new Set(combKm.map((k) => searchsorted(ini, k)))].filter((s) => s > 0 && s < N);
   const nCombBruto = combS.length;
   if (p.FUNDIR_COMB) {
     const series = [...(temD0 ? [[teste, true]] : []), ...(temIgg ? [[sFunc, false]] : [])];
-    if (series.length) combS = fundirTestes(combS, series, N, p.ALPHA_TESTE, fusoes.combinada);
+    if (series.length) combS = fundirTestes(combS, series, N, p.ALPHA_TESTE, fusoes.combinada, fixas);
   }
 
   let aud = { n_residuos: 0, n_segmentos: 1 }, z = null;
@@ -684,8 +762,9 @@ export function passosSensibilidade(a, { alvo = 'estrutural', pens, alphaRef, be
 
 // texto explicativo de um passo: o que o PELT minimiza, o que mudou e por que compensou
 function desc(a, serie, lo, hi, un) {
-  const v = serie.slice(lo, hi);
+  const v = serie.slice(lo, hi).filter(Number.isFinite);
   const k0 = a.ini[lo], k1 = hi < a.ini.length ? a.ini[hi] : a.fim[a.fim.length - 1];
+  if (!v.length) return `km ${fmt(k0, 1)}–${fmt(k1, 1)} (sem dados)`;
   const sd = v.length > 1 ? E.desvio(v, 1) : 0;
   return `km ${fmt(k0, 1)}–${fmt(k1, 1)} (média ${fmt(E.media(v), 1)}, desvio ${fmt(sd, 1)}${un})`;
 }
@@ -808,20 +887,22 @@ export function prepararDataset(linhas) {
     for (const c of ['ciclo_iri', 'ciclo_igg', 'ciclo_d0']) a[c] = rs.map((r) => r[c]);
     for (const c of ['atr', 'fc_2', 'fc_3']) a[c] = rs.map((r) => r[c]);   // só o medido (NaN = sem medição), sem interpolar
     a.centro = a.ini.map((v, i) => 0.5 * (v + a.fim[i]));
-    const m = a.d0.every(Number.isFinite) ? E.media(a.d0) : NaN;
-    let acc = 0;
-    a.aca = a.d0.map((v) => (acc += v - m));
+    a.aca = somaAcumulada(a.d0);
     out[sre] = a;
   }
   return out;
 }
 
-// interpolação linear por posição (pandas interpolate(limit_direction='both')) e mediana nos restantes
+// preenche só lacuna de 1 intervalo: interpolação linear por posição (pandas interpolate(limit_direction='both'));
+// 2 ou mais intervalos seguidos sem dado ficam NaN e viram um segmento único sem dados (fronteirasLacunas).
+// Mesma regra do notebook v8 (preencher_lacunas).
 function interpolar(v) {
   const idx = v.map((x, i) => (Number.isFinite(x) ? i : -1)).filter((i) => i >= 0);
   if (!idx.length) return v.map(() => NaN);
+  const vazio = v.map((x) => !Number.isFinite(x));
   return v.map((x, i) => {
     if (Number.isFinite(x)) return x;
+    if ((i > 0 && vazio[i - 1]) || (i < v.length - 1 && vazio[i + 1])) return NaN;   // lacuna de 2+ intervalos
     if (i < idx[0]) return v[idx[0]];
     if (i > idx[idx.length - 1]) return v[idx[idx.length - 1]];
     let k = 0;
@@ -841,16 +922,31 @@ export function arraysDoBanco(intervalos) {
     a.d0.push(i.d0 ?? NaN); a.igg.push(i.igg ?? NaN); a.iri.push(i.iri ?? NaN); a.aca.push(i.aca ?? NaN); a.raio.push(i.raio ?? NaN);
     a.d0_obs.push(!!i.d0_obs); a.igg_obs.push(!!i.igg_obs); a.iri_obs.push(!!i.iri_obs); a.raio_obs.push(!!i.raio_obs);
   }
+  // o banco guarda os sinais já preenchidos pela regra antiga (qualquer lacuna): volta a deixar vazio onde 2+ intervalos
+  // seguidos não foram medidos (só lacuna de 1 intervalo fica preenchida), igual a interpolar() e ao notebook
+  for (const [c, o] of [['d0', 'd0_obs'], ['igg', 'igg_obs'], ['iri', 'iri_obs'], ['raio', 'raio_obs']]) esvaziarLacunas(a[c], a[o]);
+  a.aca = somaAcumulada(a.d0);
   a.centro = a.ini.map((v, i) => 0.5 * (v + a.fim[i]));
   return a;
 }
 
-export const temD0 = (a, p = PADRAO) => a.d0.length >= 2 * p.MIN_SIZE && a.d0.every(Number.isFinite);
+/** NaN nos intervalos não medidos que formam uma sequência de 2 ou mais (marcados em obs = false) */
+function esvaziarLacunas(v, obs) {
+  for (let i = 0; i < v.length;) {
+    if (obs[i]) { i++; continue; }
+    let j = i;
+    while (j < v.length && !obs[j]) j++;
+    if (j - i >= 2) for (let k = i; k < j; k++) v[k] = NaN;
+    i = j;
+  }
+}
+
+export const temD0 = (a, p = PADRAO) => a.d0.filter(Number.isFinite).length >= 2 * p.MIN_SIZE;
 
 // ── calibração em um dataset inteiro (Célula 5) ──────────────────────────────
 /** penalidade mínima da varredura: ln(N mediano dos SREs com d0 e N ≥ N_MIN_CALIB) */
 export function betaMinimo(grupos, p = PADRAO) {
-  const N = Object.values(grupos).filter((a) => a.d0.every(Number.isFinite)).map((a) => a.d0.length);
+  const N = Object.values(grupos).map((a) => a.d0.filter(Number.isFinite).length).filter((n) => n > 0);
   if (!N.length) return null;
   const base = N.filter((n) => n >= p.N_MIN_CALIB);
   return Math.log(E.mediana(base.length ? base : N));
@@ -873,7 +969,7 @@ export function diagnosticoRede(caminhos, betaMin, p = PADRAO) {
 /** calibração funcional: α_km que minimiza a soma do BIC numa amostra estratificada por comprimento */
 export function calibrarFuncional(grupos, p = PADRAO, grade = null, sinal = 'igg') {
   grade = grade || Array.from({ length: 29 }, (_, i) => Math.round((0.05 + 0.0125 * i) * 1e4) / 1e4);
-  let cand = Object.entries(grupos).filter(([, a]) => a[sinal] && a[sinal].every(Number.isFinite)).map(([s, a]) => [s, a[sinal].length]);
+  let cand = Object.entries(grupos).filter(([, a]) => a[sinal] && a[sinal].some(Number.isFinite)).map(([s, a]) => [s, a[sinal].filter(Number.isFinite).length]);
   cand.sort((x, y) => x[1] - y[1]);
   let sel = cand.filter(([, n]) => n >= p.N_MIN_CALIB);
   if (!sel.length) sel = cand.slice(-10);
@@ -884,7 +980,7 @@ export function calibrarFuncional(grupos, p = PADRAO, grade = null, sinal = 'igg
   if (!sel.length) return null;
   const soma = grade.map(() => 0), nq = grade.map(() => 0);
   for (const [s] of sel) {
-    const a = grupos[s];
+    const a = comprimir(grupos[s], indicesValidos(grupos[s][sinal]));   // só o sinal medido
     const ext = Math.max(extensao(a, 0, a.ini.length), 1e-9);
     grade.forEach((al, i) => { const f = segmentarFuncional(a, al, p, sinal); soma[i] += f.bic; nq[i] += f.quebras.length / ext / sel.length; });
   }

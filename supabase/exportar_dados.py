@@ -19,11 +19,12 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import geopandas as gpd
+import shapely
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 NOTEBOOK = os.path.join(RAIZ, 'segmentacao_rede_v8_sensibilidade.ipynb')
-SHAPE_SRE = os.path.join(RAIZ, 'sre-09-2026', 'shape-sres-6aa7eaf5ad9a4.shp')
+SHAPE_SRE = os.path.join(RAIZ, 'sre-go_2026_set', 'SRE-GO_2026_SET_SGP.shp')   # SRE-GO set/2026 (SGP)
 SAIDA_DB = os.path.join(AQUI, 'dados')
 SHAPE_CRS = 'EPSG:4674'   # SIRGAS 2000 geografico (crs do shape)
 SAIDA_SITE = os.path.join(RAIZ, 'site', 'dados-local')
@@ -148,11 +149,23 @@ def regra_espacial_homogenea(fronteiras, km_min, km_max, ini, sinais):
     return dividir_maximo(b, km_min, km_max)
 
 
-def regra_espacial_idx(quebras, ini, km_min, km_max):
-    """regra_espacial sobre quebras em indices (1o intervalo do segmento seguinte)."""
-    km = regra_espacial([float(ini[s]) for s in quebras], km_min, km_max)
+def regra_espacial_idx(quebras, ini, km_min, km_max, fixas=(), serie=None):
+    """regra_espacial sobre quebras em indices (1o intervalo do segmento seguinte).
+    fixas = fronteiras dos trechos sem dado: ficam sempre, e a regra vale dentro de cada bloco entre elas;
+    o bloco sem dado (serie vazia no bloco) e um segmento unico, mesmo menor que o minimo ou maior que o maximo.
+    Mesma regra de site/js/modelo.js (regraEspacialIdx)."""
     N = len(ini)
-    return sorted({int(i) for i in np.searchsorted(ini, km) if 0 < i < N})
+    fixas = sorted({int(s) for s in fixas if 0 < s < N})
+    lims = [0] + fixas + [N]
+    out = set(fixas)
+    for lo, hi in zip(lims[:-1], lims[1:]):
+        if serie is not None and not np.isfinite(serie[lo]):
+            continue
+        k0 = km_min if lo == 0 else float(ini[lo])
+        k1 = km_max if hi == N else float(ini[hi])
+        km = regra_espacial([float(ini[s]) for s in quebras if lo < s < hi], k0, k1)
+        out |= {int(i) for i in np.searchsorted(ini, km) if lo < i < hi}
+    return sorted(out)
 
 
 def reconciliar_uniao(func_km, sub_km_raw, km_min, km_max, min_comp_km=None, buffer_km=0.4, ini=None, sinais=()):
@@ -211,7 +224,38 @@ def ciclos_dos_segmentos(segmento, intervalo):
     return segmento
 
 
-def sres_elegiveis():
+COLS_ATRIB = ['sre', 'situacao', 'jurisdicao', 'principal', 'rodovia', 'trecho', 'km_inicial', 'km_final']
+
+
+def atributos_entrada(origem):
+    """Atributos de cada SRE (situacao, jurisdicao, principal, rodovia, trecho, km) lidos da propria entrada do
+    modelo (analitica / SGP Prod), que e mais recente que o shape. None se a entrada nao trouxer essas colunas."""
+    sys.path.insert(0, RAIZ)
+    from entrada_dados import ler_entrada
+    ent = ler_entrada(origem, COLS_ATRIB)
+    if not {'situacao', 'jurisdicao', 'principal'} <= set(ent.columns):
+        return None
+    ent['sre'] = ent['sre'].astype(str).str.strip()
+    for c in ('situacao', 'jurisdicao', 'principal'):
+        ent[c] = ent[c].astype(str).str.strip()
+    ag = {c: (c, 'first') for c in ('situacao', 'jurisdicao', 'principal', 'rodovia', 'trecho') if c in ent.columns}
+    ag.update(km_inicial=('km_inicial', 'min'), km_final=('km_final', 'max'))
+    return ent.groupby('sre').agg(**ag)
+
+
+def rodovia_go(v):
+    """'GO-010' a partir de 10, '10' ou 'GO-010'."""
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return None
+    v = str(v).strip()
+    return f'GO-{int(v):03d}' if v.isdigit() else v
+
+
+def sres_elegiveis(atrib):
+    """SREs da malha do modelo. O filtro usa os atributos da entrada; o shape so entra se a entrada nao os tiver
+    (um shape defasado em relacao a entrada deixava de fora SREs novos ou com situacao/principal alterados)."""
+    if atrib is not None:
+        return atrib.index[filtro_malha(atrib)].tolist()
     g = gpd.read_file(SHAPE_SRE, columns=['sre', 'situacao', 'jurisdicao', 'principal'], ignore_geometry=True)
     return g.loc[filtro_malha(g), 'sre'].astype(str).tolist()
 
@@ -245,14 +289,15 @@ def rodar_notebook():
             alvo = '    # Combinada (2 etapas)'
             if alvo not in src:
                 sys.exit('Celula 6 mudou: nao achei o inicio da combinada em segmentar_sre')
-            src = src.replace(alvo, '    func_s = regra_espacial_idx(func_s, ini, km_min, km_max)\n'
-                                    '    estrut_s = regra_espacial_idx(estrut_s, ini, km_min, km_max)\n' + alvo)
+            if 'fix_f' not in src or 'fix_e' not in src:
+                sys.exit('Celula 6 mudou: nao achei as fronteiras de lacuna (fix_f, fix_e) em segmentar_sre')
+            src = src.replace(alvo, "    func_s = regra_espacial_idx(func_s, ini, km_min, km_max, fixas=fix_f, serie=a['igg'])\n"
+                                    "    estrut_s = regra_espacial_idx(estrut_s, ini, km_min, km_max, fixas=fix_e, serie=a['d0'])\n" + alvo)
             ns['regra_espacial_idx'] = regra_espacial_idx
-            chamada = "comb_km = reconciliar_combinada(func_km, [float(ini[s]) for s in sub_s], km_min, km_max)"
-            if chamada not in src:
-                sys.exit('Celula 6 mudou: nao achei a chamada de reconciliar_combinada')
-            src = src.replace(chamada, "comb_km = reconciliar_combinada(func_km, [float(ini[s]) for s in sub_s], km_min, km_max, ini=ini, "
-                                       "sinais=([a['d0']] if tem_d0 else []) + ([a['igg']] if tem_igg else []))")
+            # a combinada (regiao a regiao entre lacunas) ja passa ini= e sinais= para reconciliar_combinada,
+            # que depois desta celula passa a ser reconciliar_uniao (regra homogenea)
+            if 'ini=ini[lo:hi], sinais=' not in src:
+                sys.exit('Celula 6 mudou: nao achei a chamada de reconciliar_combinada por regiao')
         t0 = time.time()
         log(f'celula {i} ...')
         exec(compile(src, f'<celula {i}>', 'exec'), ns)
@@ -261,7 +306,9 @@ def rodar_notebook():
             ns.update(SUBSEGMENTAR_COMB=False, FUNDIR_COMB=False, MIN_COMP_COMB_KM=MIN_COMP_KM, reconciliar_combinada=reconciliar_uniao)
             log(f'resultado = uniao funcional + estrutural (min {MIN_COMP_KM} km, max {MAX_COMP_KM} km)')
         if i == 3:   # depois da leitura: so os SREs das SITUACOES, antes de qualquer calibracao
-            eleg = set(sres_elegiveis())
+            ns['ATRIB_ENTRADA'] = atributos_entrada(ns['INPUT_FILE'])
+            eleg = set(sres_elegiveis(ns['ATRIB_ENTRADA']))
+            ns['SRES_ELEGIVEIS'] = eleg
             antes = len(ns['sres'])
             # o filtro e pelo SRE do shape (sre_base): numa duplicada as duas pistas (SRE + C/D) entram juntas
             ns['df'] = ns['df'][ns['df']['sre_base'].isin(eleg)].reset_index(drop=True)
@@ -342,7 +389,7 @@ def linha_sre(r, s, sentido, geom, med, ref, grupos):
         'n_seg_estrutural': int(c['quebras_estrut']) + 1 if c is not None else None,
         'n_seg_combinada': int(c['quebras_comb']) + 1 if c is not None else None,
         'beta_estrut': c['beta_estrut'] if c is not None else None,
-        'geom_mapa': coords(geom, TOL_GEOM_MAPA),
+        'geom_mapa': coords(geom, TOL_GEOM_MAPA) if geom is not None else [],
     }
     for p in ('iri', 'igg', 'd0'):
         row[f'classe_{p}'] = classe_de(row[f'{p}_medio'], p)
@@ -354,7 +401,13 @@ def montar_tabelas(ns):
     FATORES, PLOTS, I_REF = ns['FATORES'], ns['PLOTS'], ns['I_REF']
 
     # intervalos de 200 m (sinais usados pelo modelo; *_obs = medido antes da interpolacao)
-    bruto = pd.read_excel(ns['INPUT_FILE'], usecols=lambda c: c in ('sre', 'sre_segmento', 'sentido', 'igg', 'iri_medio', 'd0', 'd20', *CICLOS_ENTRADA, *MEDIDAS_ENTRADA))
+    cols_bruto = ('sre', 'sre_segmento', 'sentido', 'igg', 'iri_medio', 'd0', 'd20', *CICLOS_ENTRADA, *MEDIDAS_ENTRADA)
+    if str(ns['INPUT_FILE']).startswith('db:') or str(ns['INPUT_FILE']).lower().endswith('.parquet'):
+        sys.path.insert(0, RAIZ)
+        from entrada_dados import ler_entrada   # arquivo parquet ou tabela do banco (db:entrada_segmentacao)
+        bruto = ler_entrada(ns['INPUT_FILE'], cols_bruto)
+    else:
+        bruto = pd.read_excel(ns['INPUT_FILE'], usecols=lambda c: c in cols_bruto)
     bruto['sre'] = ns['chave_pista'](bruto)   # mesma chave da leitura do notebook (pistas da duplicada separadas)
     for c in ('d0', 'd20', *MEDIDAS_ENTRADA):
         if c in bruto.columns:
@@ -377,12 +430,12 @@ def montar_tabelas(ns):
     itv = df.merge(obs, on=['sre', 'sre_segmento'], how='left', validate='1:1')
     itv['ordem'] = itv.groupby('sre').cumcount()
     # raio de curvatura (DNER-ME 024): R = 6250 / (2 (D0 - D20)), em m, so onde D0 e D20 foram medidos e D0 > D20;
-    # o resto e interpolado ao longo do SRE como os demais sinais do notebook
+    # o resto segue a regra dos demais sinais do notebook: so lacuna de 1 intervalo e preenchida (preencher_lacunas)
     dif = itv['d0_bruto'] - itv['d20']
     itv['raio'] = np.where(dif > 0, 6250.0 / (2.0 * dif), np.nan)
     itv['raio_obs'] = itv['raio'].notna()
     for c in ('raio', 'd20'):
-        itv[c] = itv.groupby('sre')[c].transform(lambda s: s.interpolate(limit_direction='both').fillna(s.median()))
+        itv[c] = itv.groupby('sre')[c].transform(ns['preencher_lacunas'])
     intervalo = itv[['sre', 'ordem', 'km_inicial', 'km_final', 'd0', 'igg', 'iri', 'aca', 'd20', 'raio',
                      'd0_obs', 'igg_obs', 'iri_obs', 'raio_obs', *CICLOS_ENTRADA.values(), *MEDIDAS_ENTRADA]].copy()
     for c in ('igg_obs', 'iri_obs', 'raio_obs'):
@@ -425,9 +478,18 @@ def montar_tabelas(ns):
     calib = ns['CURVA_FUNC'].round(6) if ns['CURVA_FUNC'] is not None else pd.DataFrame(columns=['alpha_km', 'soma_bic', 'quebras_por_km'])
 
     # SREs: atributos do shape + medias ponderadas por comprimento (so valores medidos) + classes
+    # a malha e a dos SREs elegiveis pela entrada; o shape da a geometria e os atributos que a entrada nao tem
     g = gpd.read_file(SHAPE_SRE)
     g['sre'] = g['sre'].astype(str)
-    g = g[filtro_malha(g)]
+    g['geometry'] = shapely.force_2d(g.geometry.values)   # o shape SRE-GO_2026_SET tem Z; o site usa [lon, lat]
+    g['go'] = g['go'].map(rodovia_go)   # o shape SRE-GO_2026_SET traz so o numero (338); o site mostra 'GO-338'
+    eleg, atrib = ns['SRES_ELEGIVEIS'], ns['ATRIB_ENTRADA']
+    if atrib is None:
+        g = g[filtro_malha(g)]
+    else:   # + SREs da malha do shape sem dados na entrada (aparecem no mapa como "sem dados")
+        g = g[g['sre'].isin(eleg) | (filtro_malha(g) & ~g['sre'].isin(atrib.index))].copy()
+        for c in ('situacao', 'jurisdicao'):   # valem as da entrada (as mesmas do filtro)
+            g[c] = g['sre'].map(atrib[c]).fillna(g[c])
     comp = (intervalo['km_final'] - intervalo['km_inicial']).clip(lower=0)
     medias = {}
     for p, col, ob in (('iri', 'iri', 'iri_obs'), ('igg', 'igg', 'igg_obs'), ('d0', 'd0', 'd0_obs')):
@@ -453,6 +515,22 @@ def montar_tabelas(ns):
             geom_p = deslocar_pista(geom, sentido)
             sre_rows.append(linha_sre(r, s, sentido, geom_p, med, ref, grupos))
             geom_det[s] = coords(geom_p, TOL_GEOM_DETALHE)
+    # SREs elegiveis que nao existem no shape: entram sem geometria (tabela, graficos e exportacoes; fora do mapa)
+    sem_shape = sorted(set(eleg) - set(g['sre'])) if atrib is not None else []
+    for b in sem_shape:
+        a = atrib.loc[b]
+        r = pd.Series({'sre': b, 'go': rodovia_go(a.get('rodovia')), 'classe': None, 'inicio': None, 'fim': None,
+                       'km_inicial': a['km_inicial'], 'km_final': a['km_final'], 'extensao': a['km_final'] - a['km_inicial'],
+                       'situacao': a['situacao'], 'jurisdicao': a['jurisdicao'], 'regional': None,
+                       'trecho': a.get('trecho'), 'perim_urb': None, 'federal': None})
+        pistas = [(b + suf, sent) for suf, sent in (('C', 'crescente'), ('D', 'decrescente')) if b + suf in grupos]
+        for s, sentido in pistas or [(b, None)]:
+            row = linha_sre(r, s, sentido, None, med, ref, grupos)
+            sre_rows.append(row)
+            geom_det[s] = []
+    if sem_shape:
+        log(f'AVISO: {len(sem_shape)} SREs elegiveis sem geometria no shape {os.path.basename(SHAPE_SRE)} '
+            f'(ficam fora do mapa): {", ".join(sem_shape)}')
     sre = pd.DataFrame(sre_rows).replace({np.nan: None})
     sre['geom_detalhe'] = sre['sre'].map(geom_det)
 
@@ -489,11 +567,18 @@ def montar_tabelas(ns):
             ('CV_LIMITE', ns['CV_LIMITE']),
         ]])
 
-    entrada = os.path.join(RAIZ, ns['INPUT_FILE'])
+    if str(ns['INPUT_FILE']).startswith('db:'):   # tabela do banco: hash do conteudo (ordenado) no lugar do hash do arquivo
+        sys.path.insert(0, RAIZ)
+        from entrada_dados import ler_entrada
+        ent = ler_entrada(ns['INPUT_FILE']).sort_values(['sre_segmento', 'sentido']).reset_index(drop=True)
+        entrada_sha = hashlib.sha256(pd.util.hash_pandas_object(ent, index=False).values.tobytes()).hexdigest()
+    else:
+        entrada = os.path.join(RAIZ, ns['INPUT_FILE'])
+        entrada_sha = sha256(entrada)
     meta = {
         'gerado_em': datetime.now().isoformat(timespec='seconds'),
         'notebook': os.path.basename(NOTEBOOK), 'notebook_sha256': sha256(NOTEBOOK),
-        'entrada': ns['INPUT_FILE'], 'entrada_sha256': sha256(entrada),
+        'entrada': ns['INPUT_FILE'], 'entrada_sha256': entrada_sha,
         'shape_sre': os.path.basename(SHAPE_SRE),
         'fatores': FATORES, 'fator_referencia': 1.0,
         'beta_rede': round(ns['BETA_REDE'], 4), 'beta_min': round(ns['BETA_MIN_EF'], 4),
